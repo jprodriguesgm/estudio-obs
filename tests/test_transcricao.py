@@ -73,3 +73,21 @@ def test_comando_de_transcricao_pelo_python(monkeypatch):
     monkeypatch.setattr(tr, "motor", lambda: {"nome": "falso", "ok": True, "falta": []})
     cmd, desc = rclone.comando_transcricao({})
     assert cmd[-2:] == ["estudio", "transcrever"] and "falso" in desc
+
+
+def test_srt_sem_sobreposicao(tmp_path):
+    """Caso real (Skoopia, cue 203): a frase começava 40 ms antes do fim da anterior."""
+    from estudio import transcricao as tr
+    frases = [[1515.0, 1517.82, "Fim da frase anterior."], [1517.78, 1520.0, "Começo da próxima."],
+              [1520.0, 1520.0, "Sem duração."], [1519.9, 1521.0, "Antes de tudo."]]
+    p = tmp_path / "x.srt"
+    tr.escreve_srt(str(p), frases)
+    blocos = [b.split("\n") for b in p.read_text(encoding="utf-8").strip().split("\n\n")]
+    def ms(t):
+        h, m, r = t.split(":"); s, f = r.split(",")
+        return ((int(h) * 60 + int(m)) * 60 + int(s)) * 1000 + int(f)
+    tempos = [[ms(x) for x in b[1].split(" --> ")] for b in blocos]
+    assert tempos[0] == [1515000, 1517780] and tempos[1][0] == 1517780
+    for (a, b), (c, _) in zip(tempos, tempos[1:]):
+        assert a < b <= c
+    assert all(a < b for a, b in tempos)

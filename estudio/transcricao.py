@@ -204,9 +204,32 @@ def tira_repeticoes(frases):
     return limpas, removidas
 
 
+def sem_sobreposicao(frases):
+    """Tempos em milissegundos inteiros, sem uma frase começar antes do fim da anterior.
+
+    O Whisper às vezes dá à última palavra de uma frase um fim depois do início da próxima
+    (dezenas de ms). A Skoopia recusa o SRT inteiro por isso ("invalid_srt_timestamp").
+    Corrige encurtando o fim da frase anterior; se ela ficaria sem duração, empurra a próxima.
+    """
+    saida, fim_ant = [], 0
+    for a, b, t in frases:
+        ia, ib = int(round(a * 1000)), int(round(b * 1000))
+        if saida and ia < fim_ant:
+            ini_ant = saida[-1][0]
+            if ia > ini_ant:
+                saida[-1][1] = ia               # encurta a anterior até o início desta
+            else:
+                ia = fim_ant                    # a anterior já é mínima: esta começa no fim dela
+        ia = max(ia, 0)
+        ib = max(ib, ia + 1)
+        saida.append([ia, ib, t])
+        fim_ant = ib
+    return [[a / 1000, b / 1000, t] for a, b, t in saida]
+
+
 def escreve_srt(caminho, frases):
     linhas = []
-    for n, (a, b, t) in enumerate(frases, 1):
+    for n, (a, b, t) in enumerate(sem_sobreposicao(frases), 1):
         linhas += [str(n), f"{tempo_srt(a)} --> {tempo_srt(b)}", t, ""]
     with open(caminho, "w", encoding="utf-8") as f:
         f.write("\n".join(linhas))
